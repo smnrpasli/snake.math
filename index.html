@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Üslü Yılan - Matematik Oyunu</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #161b22;
+            --board-bg: #1e242b;
+            --grid-line: rgba(255, 255, 255, 0.04);
+            --accent: #38bdf8;
+            --snake-head: #10b981;
+            --snake-body: #059669;
+            --food-bg: #f59e0b;
+            --danger: #ef4444;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 12px;
+            overflow-x: hidden;
+        }
+
+        .game-container {
+            width: 100%;
+            max-width: 580px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        /* Üst Bilgi Çubuğu (HUD) */
+        .hud {
+            background: var(--board-bg);
+            padding: 12px 16px;
+            border-radius: 14px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+        }
+
+        .stats {
+            display: flex;
+            gap: 18px;
+            font-weight: 600;
+        }
+
+        .stat-box {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            font-weight: 700;
+        }
+
+        .stat-value {
+            font-size: 1.2rem;
+            font-weight: 800;
+            color: var(--accent);
+        }
+
+        .controls-top {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        select, button {
+            background: #2b333e;
+            color: var(--text-main);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            padding: 8px 12px;
+            border-radius: 10px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+
+        select:hover, button:hover {
+            background: #374151;
+            border-color: var(--accent);
+        }
+
+        button:active {
+            transform: scale(0.96);
+        }
+
+        button.primary {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: #ffffff;
+            border: none;
+            box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+        }
+
+        button.primary:hover {
+            background: linear-gradient(135deg, #34d399, #10b981);
+            transform: translateY(-1px);
+        }
+
+        /* Oyun Alanı Tuvali */
+        .canvas-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            background: var(--board-bg);
+            border-radius: 16px;
+            overflow: hidden;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Başlangıç & Oyun Sonu Katmanları */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(22, 27, 34, 0.94);
+            backdrop-filter: blur(6px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            text-align: center;
+            z-index: 10;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .overlay h1 {
+            font-size: 1.9rem;
+            font-weight: 800;
+            color: var(--snake-head);
+            margin-bottom: 6px;
+            letter-spacing: -0.5px;
+        }
+
+        .overlay p {
+            color: var(--text-muted);
+            max-width: 420px;
+            line-height: 1.45;
+            margin-bottom: 16px;
+            font-size: 0.92rem;
+        }
+
+        .rules-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 18px;
+            text-align: left;
+            font-size: 0.82rem;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            padding: 12px;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 430px;
+        }
+
+        .rule-item {
+            line-height: 1.35;
+        }
+
+        .rule-item span {
+            font-weight: 700;
+            color: var(--accent);
+        }
+
+        /* Hata Karnesi */
+        .mistake-card {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            border-radius: 12px;
+            padding: 12px;
+            width: 100%;
+            max-width: 430px;
+            max-height: 165px;
+            overflow-y: auto;
+            margin-bottom: 16px;
+            text-align: left;
+        }
+
+        .mistake-card h3 {
+            font-size: 0.85rem;
+            color: #fca5a5;
+            margin-bottom: 8px;
+            border-bottom: 1px solid rgba(239, 68, 68, 0.25);
+            padding-bottom: 5px;
+        }
+
+        .mistake-list {
+            list-style: none;
+            font-size: 0.82rem;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .mistake-list li {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.28);
+            padding: 6px 10px;
+            border-radius: 8px;
+        }
+
+        /* Mobil Yön Tuşları */
+        .mobile-controls {
+            display: grid;
+            grid-template-columns: repeat(3, 62px);
+            grid-template-rows: repeat(2, 52px);
+            gap: 8px;
+            justify-content: center;
+            margin-top: 4px;
+        }
+
+        .d-btn {
+            font-size: 1.3rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--board-bg);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 12px;
+            touch-action: manipulation;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+        }
+
+        .d-btn:active {
+            background: #334155;
+            border-color: var(--accent);
+        }
+
+        @media (min-width: 768px) {
+            .mobile-controls {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <!-- Üst Bilgi Çubuğu (HUD) -->
+    <div class="hud">
+        <div class="stats">
+            <div class="stat-box">
+                <span class="stat-label">Puan</span>
+                <span class="stat-value" id="scoreVal">0</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Rekor</span>
+                <span class="stat-value" id="highScoreVal">0</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Uzunluk</span>
+                <span class="stat-value" id="lengthVal" style="color: #10b981;">3</span>
+            </div>
+        </div>
+
+        <div class="controls-top">
+            <select id="levelSelect" title="Zorluk Seviyesi">
+                <option value="1">1. Seviye (Temel)</option>
+                <option value="2">2. Seviye (Negatif Taban)</option>
+                <option value="3">3. Seviye (Negatif Üs)</option>
+            </select>
+            <button id="pauseBtn">Duraklat</button>
+        </div>
+    </div>
+
+    <!-- Oyun Tuvali -->
+    <div class="canvas-wrapper" id="canvasWrapper">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Başlangıç Ekranı -->
+        <div class="overlay" id="startOverlay">
+            <h1>🐍 Üslü Yılan</h1>
+            <p>Yılanın başındaki üslü ifadeyi hesapla, doğru cevabın yazdığı yemi ye!</p>
+            <div class="rules-grid">
+                <div class="rule-item">✅ <span>Doğru Yem:</span> +10 Puan & Boyun 1 birim uzar.</div>
+                <div class="rule-item">❌ <span>Yanlış Yem:</span> -5 Puan & Boyun 1 birim kısalır.</div>
+                <div class="rule-item">🌀 <span>Duvar Geçişi:</span> Duvarlardan geçip karşı taraftan çıkabilirsin!</div>
+                <div class="rule-item">⚠️ <span>Dikkat:</span> Kuyruğuna çarparsan veya boyun 2'nin altına düşerse oyun biter!</div>
+            </div>
+            <button class="primary" id="startBtn" style="padding: 12px 30px; font-size: 1.05rem;">Oyuna Başla</button>
+        </div>
+
+        <!-- Oyun Sonu Ekranı -->
+        <div class="overlay hidden" id="gameOverOverlay">
+            <h1 style="color: var(--danger);">Oyun Bitti!</h1>
+            <p id="gameOverReason" style="margin-bottom: 6px; font-weight: 700; color: #f8fafc;"></p>
+            <p id="finalScoreText" style="margin-bottom: 14px;"></p>
+
+            <div class="mistake-card" id="mistakeContainer">
+                <h3>📋 Hata Karnesi (Yanlış Seçilen Yemler)</h3>
+                <ul class="mistake-list" id="mistakeList"></ul>
+            </div>
+
+            <button class="primary" id="restartBtn" style="padding: 12px 30px; font-size: 1.05rem;">Tekrar Oyna</button>
+        </div>
+    </div>
+
+    <!-- Mobil Dokunmatik Kontroller -->
+    <div class="mobile-controls">
+        <div></div>
+        <button class="d-btn" data-dir="UP" aria-label="Yukarı">⬆️</button>
+        <div></div>
+        <button class="d-btn" data-dir="LEFT" aria-label="Sol">⬅️</button>
+        <button class="d-btn" data-dir="DOWN" aria-label="Aşağı">⬇️</button>
+        <button class="d-btn" data-dir="RIGHT" aria-label="Sağ">➡️</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const wrapper = document.getElementById('canvasWrapper');
+
+    // Izgara Ayarları (15x15 geniş hücreler, sayıların net okunması için)
+    const GRID_SIZE = 15;
+    let CELL_SIZE = 40;
+
+    // Duyarlı (Responsive) Tuval Boyutlandırma
+    function resizeCanvas() {
+        const rect = wrapper.getBoundingClientRect();
+        const size = Math.floor(rect.width);
+        canvas.width = size;
+        canvas.height = size;
+        CELL_SIZE = canvas.width / GRID_SIZE;
+        if (snake.length > 0) draw();
+    }
+
+    // Oyun Durumu Değişkenleri
+    let snake = [];
+    let dir = { x: 1, y: 0 };
+    let nextDir = { x: 1, y: 0 };
+    let foods = [];
+    let currentQuestion = null;
+    let recentQuestions = []; // Son 10 soruyu hafızada tutarak tekrarı engeller
+    let mistakes = [];
+    let score = 0;
+    let highScore = parseInt(localStorage.getItem('usluYilanHighScore') || '0', 10);
+    let gameLoop = null;
+    let isPaused = false;
+    let isGameOver = false;
+    let flashColor = null;
+    let flashTimer = 0;
+
+    // Web Audio API ile Harici Dosya Gerektirmeyen Ses Efektleri
+    let audioCtx = null;
+    function playSound(type) {
+        try {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+            if (type === 'correct') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523.25, now); // C5
+                osc.frequency.exponentialRampToValueAtTime(880, now + 0.14); // A5
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                osc.start(now);
+                osc.stop(now + 0.18);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(175, now);
+                osc.frequency.linearRampToValueAtTime(105, now + 0.22);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                osc.start(now);
+                osc.stop(now + 0.24);
+            }
+        } catch (e) {
+            // Ses tarayıcı tarafından engellenirse oyunu etkileme
+        }
+    }
+
+    // Üst Simge Unicode Dönüştürücü (Hata karnesi için)
+    function toSuperscriptStr(num) {
+        const map = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+        return String(num).split('').map(c => map[c] || c).join('');
+    }
+
+    // Dinamik ve Tekrarsız Üslü İfade Üreticisi
+    function generateQuestion() {
+        const level = parseInt(document.getElementById('levelSelect').value, 10);
+        let q = null;
+        let attempts = 0;
+
+        while (attempts < 60) {
+            attempts++;
+            let base, exp, hasParens = false;
+            let answerVal, answerLabel, displayStr, unicodeStr;
+            let distractors = new Set();
+
+            if (level === 1) {
+                // 1. Seviye (Temel): Pozitif tam sayılar ve 0. kuvvet
+                base = Math.floor(Math.random() * 9) + 1; // 1..9
+                if (base === 1) exp = Math.floor(Math.random() * 9) + 1;
+                else if (base <= 3) exp = Math.floor(Math.random() * 5); // 0..4
+                else if (base <= 5) exp = Math.floor(Math.random() * 4); // 0..3
+                else exp = Math.floor(Math.random() * 3); // 0..2
+
+                answerVal = Math.pow(base, exp);
+                answerLabel = `${answerVal}`;
+                displayStr = `${base}^${exp}`;
+                unicodeStr = `${base}${toSuperscriptStr(exp)}`;
+
+                // Akıllı Çeldiriciler
+                distractors.add(`${base * exp}`); // Taban x Üs yanılgısı
+                distractors.add(`${Math.pow(exp, base)}`); // Taban-üs yer değiştirme
+                distractors.add(`${Number(`${base}${exp}`)}`); // Rakamları yan yana yazma
+                distractors.add(`${answerVal + base}`);
+                distractors.add(`${Math.max(0, answerVal - 1)}`);
+                if (exp === 0) {
+                    distractors.add(`${base}`);
+                    distractors.add(`0`);
+                }
+            } else if (level === 2) {
+                // 2. Seviye (Negatif Taban): Parantezli (-a)^b ve parantezsiz -a^b farkı
+                base = Math.floor(Math.random() * 5) + 2; // 2..6
+                exp = base <= 3 ? Math.floor(Math.random() * 4) + 1 : Math.floor(Math.random() * 3) + 1;
+                if (Math.random() < 0.25) exp = 0;
+
+                hasParens = Math.random() < 0.55;
+                if (hasParens) {
+                    answerVal = Math.pow(-base, exp);
+                    displayStr = `(-${base})^${exp}`;
+                    unicodeStr = `(-${base})${toSuperscriptStr(exp)}`;
+                } else {
+                    answerVal = -Math.pow(base, exp);
+                    displayStr = `-${base}^${exp}`;
+                    unicodeStr = `-${base}${toSuperscriptStr(exp)}`;
+                }
+                answerLabel = `${answerVal}`;
+
+                // İşaret yanılgısı ve çarpma hatası çeldiricileri
+                distractors.add(`${-answerVal}`); // İşaret hatası
+                distractors.add(`${-base * exp}`);
+                distractors.add(`${base * exp}`);
+                distractors.add(`${answerVal + (answerVal >= 0 ? 2 : -2)}`);
+                if (exp === 0) {
+                    distractors.add(`0`);
+                    distractors.add(`${base}`);
+                    distractors.add(`${-base}`);
+                }
+            } else {
+                // 3. Seviye (Negatif Üs): Kesirli sonuçlar (1/4, 1/9 vb.)
+                base = Math.floor(Math.random() * 5) + 2; // 2..6
+                exp = base <= 3 ? -(Math.floor(Math.random() * 3) + 1) : -(Math.floor(Math.random() * 2) + 1); // -1..-3
+                const posExp = Math.abs(exp);
+                const den = Math.pow(base, posExp);
+
+                answerVal = 1 / den;
+                answerLabel = `1/${den}`;
+                displayStr = `${base}^${exp}`;
+                unicodeStr = `${base}${toSuperscriptStr(exp)}`;
+
+                // Negatif üssü negatif sayı sanma yanılgısı
+                distractors.add(`-${den}`);
+                distractors.add(`-1/${den}`);
+                distractors.add(`${den}`);
+                distractors.add(`1/${base * posExp}`);
+                distractors.add(`-${base * posExp}`);
+            }
+
+            distractors.delete(answerLabel);
+            const distArray = Array.from(distractors).filter(d => d !== 'NaN' && d !== 'Infinity');
+
+            if (distArray.length >= 3 && !recentQuestions.includes(displayStr)) {
+                distArray.sort(() => Math.random() - 0.5);
+                const chosenDistractors = distArray.slice(0, 3);
+
+                const allOptions = [
+                    { label: answerLabel, isCorrect: true },
+                    ...chosenDistractors.map(d => ({ label: d, isCorrect: false }))
+                ].sort(() => Math.random() - 0.5);
+
+                q = {
+                    base,
+                    exp,
+                    hasParens,
+                    isNegBaseLevel: level === 2,
+                    displayStr,
+                    unicodeStr,
+                    answerLabel,
+                    options: allOptions
+                };
+                break;
+            }
+        }
+
+        // Son 10 soruyu hafızada tut
+        recentQuestions.push(q.displayStr);
+        if (recentQuestions.length > 10) recentQuestions.shift();
+
+        currentQuestion = q;
+        spawnFoods();
+    }
+
+    // Yemleri Haritada Çakışmayacak Şekilde Konumlandır
+    function spawnFoods() {
+        foods = [];
+        const occupied = new Set(snake.map(s => `${s.x},${s.y}`));
+
+        // Yılanın hemen önündeki 2 kareyi boş bırak (ani çarpışmayı önlemek için)
+        const head = snake[0];
+        occupied.add(`${head.x + dir.x},${head.y + dir.y}`);
+        occupied.add(`${head.x + dir.x * 2},${head.y + dir.y * 2}`);
+
+        currentQuestion.options.forEach(opt => {
+            let fx, fy, key;
+            let tries = 0;
+            do {
+                fx = Math.floor(Math.random() * GRID_SIZE);
+                fy = Math.floor(Math.random() * GRID_SIZE);
+                key = `${fx},${fy}`;
+                tries++;
+            } while (occupied.has(key) && tries < 150);
+
+            occupied.add(key);
+            foods.push({
+                x: fx,
+                y: fy,
+                label: opt.label,
+                isCorrect: opt.isCorrect
+            });
+        });
+    }
+
+    // Oyunu Başlat / Sıfırla
+    function initGame() {
+        resizeCanvas();
+        snake = [
+            { x: 6, y: 7 },
+            { x: 5, y: 7 },
+            { x: 4, y: 7 }
+        ];
+        dir = { x: 1, y: 0 };
+        nextDir = { x: 1, y: 0 };
+        score = 0;
+        mistakes = [];
+        recentQuestions = [];
+        isPaused = false;
+        isGameOver = false;
+        document.getElementById('pauseBtn').textContent = 'Duraklat';
+
+        updateHUD();
+        generateQuestion();
+        draw();
+
+        document.getElementById('startOverlay').classList.add('hidden');
+        document.getElementById('gameOverOverlay').classList.add('hidden');
+
+        if (gameLoop) clearInterval(gameLoop);
+        gameLoop = setInterval(step, 180);
+    }
+
+    function updateHUD() {
+        document.getElementById('scoreVal').textContent = score;
+        document.getElementById('highScoreVal').textContent = highScore;
+        document.getElementById('lengthVal').textContent = snake.length;
+    }
+
+    // Oyun Döngüsü Adımı
+    function step() {
+        if (isPaused || isGameOver) return;
+
+        dir = nextDir;
+        const newHead = {
+            x: (snake[0].x + dir.x + GRID_SIZE) % GRID_SIZE,
+            y: (snake[0].y + dir.y + GRID_SIZE) % GRID_SIZE
+        };
+
+        // Kendi Kuyruğuna Çarpma Kontrolü
+        for (let i = 0; i < snake.length; i++) {
+            if (snake[i].x === newHead.x && snake[i].y === newHead.y) {
+                endGame('Kendi kuyruğuna çarptın!');
+                return;
+            }
+        }
+
+        snake.unshift(newHead);
+
+        // Yem Yeme Kontrolü
+        const eatenIndex = foods.findIndex(f => f.x === newHead.x && f.y === newHead.y);
+        if (eatenIndex !== -1) {
+            const eatenFood = foods[eatenIndex];
+
+            if (eatenFood.isCorrect) {
+                // DOĞRU CEVAP: Boy uzar (kuyruk silinmez)
+                playSound('correct');
+                score += 10;
+                if (score > highScore) {
+                    highScore = score;
+                    localStorage.setItem('usluYilanHighScore', String(highScore));
+                }
+                triggerFlash('rgba(16, 185, 129, 0.25)');
+                generateQuestion();
+            } else {
+                // YANLIŞ CEVAP: Boy 1 birim kısalır
+                playSound('wrong');
+                score = Math.max(0, score - 5);
+                triggerFlash('rgba(239, 68, 68, 0.3)');
+
+                // Hata karnesine kaydet
+                mistakes.push({
+                    question: currentQuestion.unicodeStr,
+                    chosen: eatenFood.label,
+                    correct: currentQuestion.answerLabel
+                });
+
+                // Yanlış yemi haritadan kaldır, soru devam etsin
+                foods.splice(eatenIndex, 1);
+
+                snake.pop(); // Normal ilerleme pop'u
+                snake.pop(); // Ceza kısalma pop'u
+
+                if (snake.length < 2) {
+                    updateHUD();
+                    endGame('Yılanın boyu çok kısaldı!');
+                    return;
+                }
+            }
+            updateHUD();
+        } else {
+            // Yem yenmediyse normal hareket (kuyruğu sil)
+            snake.pop();
+        }
+
+        draw();
+    }
+
+    function triggerFlash(color) {
+        flashColor = color;
+        flashTimer = 4;
+    }
+
+    // Yuvarlatılmış Dikdörtgen Yardımcı Fonksiyonu
+    function drawRoundedRect(ctx, x, y, width, height, radius) {
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + width - radius, y);
+        ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+        ctx.lineTo(x + width, y + height - radius);
+        ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+        ctx.lineTo(x + radius, y + height);
+        ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+    }
+
+    // Üslü İfadeyi Canvas Üzerinde Gerçek Üs (Superscript) Olarak Çizme
+    function drawExponentText(ctx, q, centerX, centerY) {
+        ctx.save();
+        let baseText = `${q.base}`;
+        if (q.hasParens) {
+            baseText = `(-${q.base})`;
+        } else if (q.isNegBaseLevel) {
+            baseText = `-${q.base}`;
+        }
+        const expText = `${q.exp}`;
+
+        const baseFontSize = Math.max(14, Math.round(CELL_SIZE * 0.42));
+        const expFontSize = Math.max(10, Math.round(CELL_SIZE * 0.30));
+
+        ctx.font = `800 ${baseFontSize}px "Inter", sans-serif`;
+        const baseWidth = ctx.measureText(baseText).width;
+
+        ctx.font = `800 ${expFontSize}px "Inter", sans-serif`;
+        const expWidth = ctx.measureText(expText).width;
+
+        const totalWidth = baseWidth + expWidth + 16;
+        const boxHeight = baseFontSize + 12;
+
+        // Baloncuk Arka Planı
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        drawRoundedRect(ctx, centerX - totalWidth / 2, centerY - boxHeight / 2, totalWidth, boxHeight, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Taban Yazısı
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.font = `800 ${baseFontSize}px "Inter", sans-serif`;
+        const startX = centerX - (baseWidth + expWidth) / 2;
+        ctx.fillText(baseText, startX, centerY + 2);
+
+        // Üs Yazısı (Sağ Üst)
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = `800 ${expFontSize}px "Inter", sans-serif`;
+        ctx.fillText(expText, startX + baseWidth + 1, centerY - Math.round(baseFontSize * 0.32));
+        ctx.restore();
+    }
+
+    // Ekran Çizimi
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Arka Plan Izgarası
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= GRID_SIZE; i++) {
+            ctx.beginPath();
+            ctx.moveTo(i * CELL_SIZE, 0);
+            ctx.lineTo(i * CELL_SIZE, canvas.height);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(0, i * CELL_SIZE);
+            ctx.lineTo(canvas.width, i * CELL_SIZE);
+            ctx.stroke();
+        }
+
+        // Doğru/Yanlış Parlama Efekti
+        if (flashTimer > 0) {
+            ctx.fillStyle = flashColor;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            flashTimer--;
+        }
+
+        // Yemleri Çiz
+        foods.forEach(food => {
+            const cx = food.x * CELL_SIZE + CELL_SIZE / 2;
+            const cy = food.y * CELL_SIZE + CELL_SIZE / 2;
+            const radius = CELL_SIZE * 0.43;
+
+            // Yem Dairesi
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#fef3c7';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Yem Üzerindeki Sayı
+            ctx.fillStyle = '#0f172a';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const scaleFactor = food.label.length >= 4 ? 0.32 : 0.40;
+            const fontSize = Math.max(11, Math.round(CELL_SIZE * scaleFactor));
+            ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+            ctx.fillText(food.label, cx, cy + 1);
+        });
+
+        // Yılanı Çiz (Kuyruktan başa doğru)
+        for (let i = snake.length - 1; i >= 0; i--) {
+            const seg = snake[i];
+            const px = seg.x * CELL_SIZE;
+            const py = seg.y * CELL_SIZE;
+            const pad = 2;
+
+            ctx.fillStyle = i === 0 ? '#10b981' : '#059669';
+            drawRoundedRect(ctx, px + pad, py + pad, CELL_SIZE - pad * 2, CELL_SIZE - pad * 2, i === 0 ? 10 : 6);
+            ctx.fill();
+        }
+
+        // Yılanın Başındaki Üslü İfade Baloncuğu
+        if (snake.length > 0 && currentQuestion) {
+            const head = snake[0];
+            let bx = head.x * CELL_SIZE + CELL_SIZE / 2;
+            let by = head.y * CELL_SIZE - Math.round(CELL_SIZE * 0.42);
+
+            // Üst kenara çok yakınsa baloncuğu başın altına al
+            if (by < 22) by = head.y * CELL_SIZE + CELL_SIZE + Math.round(CELL_SIZE * 0.42);
+            // Sağ/Sol kenardan taşmayı önle
+            bx = Math.max(40, Math.min(canvas.width - 40, bx));
+
+            drawExponentText(ctx, currentQuestion, bx, by);
+        }
+    }
+
+    // Oyun Sonu Ekranı ve Hata Karnesi
+    function endGame(reason) {
+        isGameOver = true;
+        clearInterval(gameLoop);
+
+        document.getElementById('gameOverReason').textContent = reason;
+        document.getElementById('finalScoreText').textContent = `Toplam Puanın: ${score} | En Yüksek Skor: ${highScore}`;
+
+        const mistakeContainer = document.getElementById('mistakeContainer');
+        const mistakeList = document.getElementById('mistakeList');
+        mistakeList.innerHTML = '';
+
+        if (mistakes.length === 0) {
+            mistakeContainer.classList.add('hidden');
+        } else {
+            mistakeContainer.classList.remove('hidden');
+            mistakes.forEach(m => {
+                const li = document.createElement('li');
+                li.innerHTML = `
+                    <span>Soru: <strong>${m.question}</strong></span>
+                    <span style="color:#fca5a5;">Seçilen: ${m.chosen}</span>
+                    <span style="color:#6ee7b7;">Doğru: <strong>${m.correct}</strong></span>
+                `;
+                mistakeList.appendChild(li);
+            });
+        }
+
+        document.getElementById('gameOverOverlay').classList.remove('hidden');
+    }
+
+    // Kontroller
+    function setDirection(newDir) {
+        if (isPaused || isGameOver) return;
+        if (newDir === 'UP' && dir.y !== 1) nextDir = { x: 0, y: -1 };
+        if (newDir === 'DOWN' && dir.y !== -1) nextDir = { x: 0, y: 1 };
+        if (newDir === 'LEFT' && dir.x !== 1) nextDir = { x: -1, y: 0 };
+        if (newDir === 'RIGHT' && dir.x !== -1) nextDir = { x: 1, y: 0 };
+    }
+
+    window.addEventListener('keydown', e => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+            e.preventDefault();
+        }
+        switch (e.key) {
+            case 'ArrowUp': case 'w': case 'W': setDirection('UP'); break;
+            case 'ArrowDown': case 's': case 'S': setDirection('DOWN'); break;
+            case 'ArrowLeft': case 'a': case 'A': setDirection('LEFT'); break;
+            case 'ArrowRight': case 'd': case 'D': setDirection('RIGHT'); break;
+            case ' ': togglePause(); break;
+        }
+    });
+
+    // Mobil Butonlar
+    document.querySelectorAll('.d-btn').forEach(btn => {
+        btn.addEventListener('click', () => setDirection(btn.dataset.dir));
+    });
+
+    // Dokunmatik Kaydırma (Swipe) Desteği
+    let touchStartX = 0, touchStartY = 0;
+    wrapper.addEventListener('touchstart', e => {
+        touchStartX = e.changedTouches[0].screenX;
+        touchStartY = e.changedTouches[0].screenY;
+    }, { passive: true });
+
+    wrapper.addEventListener('touchend', e => {
+        const dx = e.changedTouches[0].screenX - touchStartX;
+        const dy = e.changedTouches[0].screenY - touchStartY;
+        if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 25) {
+            setDirection(dx > 0 ? 'RIGHT' : 'LEFT');
+        } else if (Math.abs(dy) > 25) {
+            setDirection(dy > 0 ? 'DOWN' : 'UP');
+        }
+    }, { passive: true });
+
+    function togglePause() {
+        if (isGameOver || !gameLoop) return;
+        isPaused = !isPaused;
+        document.getElementById('pauseBtn').textContent = isPaused ? 'Devam Et' : 'Duraklat';
+    }
+
+    document.getElementById('startBtn').addEventListener('click', initGame);
+    document.getElementById('restartBtn').addEventListener('click', initGame);
+    document.getElementById('pauseBtn').addEventListener('click', togglePause);
+    document.getElementById('levelSelect').addEventListener('change', () => {
+        if (!isGameOver && gameLoop) {
+            recentQuestions = [];
+            generateQuestion();
+            draw();
+        }
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('load', () => {
+        resizeCanvas();
+        document.getElementById('highScoreVal').textContent = highScore;
+    });
+</script>
+
+</body>
+</html>
