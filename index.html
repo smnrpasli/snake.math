@@ -302,6 +302,7 @@
                 <option value="2">2. Seviye (Negatif Taban)</option>
                 <option value="3">3. Seviye (Negatif Üs)</option>
             </select>
+            <button id="muteBtn" title="Sesi Aç/Kapat" aria-label="Sesi Aç veya Kapat">🔊</button>
             <button id="pauseBtn">Duraklat</button>
         </div>
     </div>
@@ -384,37 +385,114 @@
     let flashColor = null;
     let flashTimer = 0;
 
-    // Web Audio API ile Harici Dosya Gerektirmeyen Ses Efektleri
+    // Web Audio API ile Arka Plan Müziği ve Ses Efektleri
     let audioCtx = null;
+    let isMuted = false;
+    let bgmInterval = null;
+    let bgmStep = 0;
+
+    // Hafif, odaklanmayı destekleyen oyun arka plan melodisi (Notalar: Hz)
+    const bgmNotes = [
+        261.63, 329.63, 392.00, 329.63, // C4, E4, G4, E4
+        293.66, 349.23, 440.00, 349.23, // D4, F4, A4, F4
+        246.94, 293.66, 392.00, 293.66, // B3, D4, G4, D4
+        261.63, 329.63, 392.00, 523.25  // C4, E4, G4, C5
+    ];
+
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+    }
+
+    function startBgm() {
+        stopBgm();
+        initAudio();
+        bgmStep = 0;
+        bgmInterval = setInterval(() => {
+            if (isMuted || isPaused || isGameOver) return;
+            try {
+                initAudio();
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(bgmNotes[bgmStep % bgmNotes.length], now);
+
+                // Yumuşak arka plan sesi seviyesi
+                gain.gain.setValueAtTime(0.035, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.start(now);
+                osc.stop(now + 0.35);
+                bgmStep++;
+            } catch (e) {}
+        }, 380);
+    }
+
+    function stopBgm() {
+        if (bgmInterval) {
+            clearInterval(bgmInterval);
+            bgmInterval = null;
+        }
+    }
+
     function playSound(type) {
+        if (isMuted) return;
         try {
-            if (!audioCtx) {
-                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            }
-            if (audioCtx.state === 'suspended') audioCtx.resume();
-
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.connect(gain);
-            gain.connect(audioCtx.destination);
-
+            initAudio();
             const now = audioCtx.currentTime;
+
             if (type === 'correct') {
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(523.25, now); // C5
-                osc.frequency.exponentialRampToValueAtTime(880, now + 0.14); // A5
-                gain.gain.setValueAtTime(0.14, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-                osc.start(now);
-                osc.stop(now + 0.18);
+                // Doğru yem: Neşeli çift tonlu yükselen melodi (C5 -> E5 -> G5)
+                const freqs = [523.25, 659.25, 783.99];
+                freqs.forEach((f, idx) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(f, now + idx * 0.06);
+                    gain.gain.setValueAtTime(0.16, now + idx * 0.06);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.16);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + idx * 0.06);
+                    osc.stop(now + idx * 0.06 + 0.17);
+                });
             } else if (type === 'wrong') {
+                // Yanlış yem: Kalın ve alçalan uyarı sesi
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
                 osc.type = 'sawtooth';
-                osc.frequency.setValueAtTime(175, now);
-                osc.frequency.linearRampToValueAtTime(105, now + 0.22);
-                gain.gain.setValueAtTime(0.14, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                osc.frequency.setValueAtTime(190, now);
+                osc.frequency.linearRampToValueAtTime(95, now + 0.28);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
                 osc.start(now);
-                osc.stop(now + 0.24);
+                osc.stop(now + 0.31);
+            } else if (type === 'gameover') {
+                // Oyun sonu melodisi
+                const notes = [392.00, 349.23, 329.63, 261.63];
+                notes.forEach((f, idx) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(f, now + idx * 0.12);
+                    gain.gain.setValueAtTime(0.15, now + idx * 0.12);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.22);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + idx * 0.12);
+                    osc.stop(now + idx * 0.12 + 0.24);
+                });
             }
         } catch (e) {
             // Ses tarayıcı tarafından engellenirse oyunu etkileme
@@ -597,6 +675,8 @@
 
         document.getElementById('startOverlay').classList.add('hidden');
         document.getElementById('gameOverOverlay').classList.add('hidden');
+
+        startBgm();
 
         if (gameLoop) clearInterval(gameLoop);
         gameLoop = setInterval(step, 180);
@@ -826,6 +906,8 @@
     function endGame(reason) {
         isGameOver = true;
         clearInterval(gameLoop);
+        stopBgm();
+        playSound('gameover');
 
         document.getElementById('gameOverReason').textContent = reason;
         document.getElementById('finalScoreText').textContent = `Toplam Puanın: ${score} | En Yüksek Skor: ${highScore}`;
@@ -902,9 +984,19 @@
         document.getElementById('pauseBtn').textContent = isPaused ? 'Devam Et' : 'Duraklat';
     }
 
+    function toggleMute() {
+        isMuted = !isMuted;
+        const muteBtn = document.getElementById('muteBtn');
+        muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        if (!isMuted && !isGameOver && gameLoop) {
+            initAudio();
+        }
+    }
+
     document.getElementById('startBtn').addEventListener('click', initGame);
     document.getElementById('restartBtn').addEventListener('click', initGame);
     document.getElementById('pauseBtn').addEventListener('click', togglePause);
+    document.getElementById('muteBtn').addEventListener('click', toggleMute);
     document.getElementById('levelSelect').addEventListener('change', () => {
         if (!isGameOver && gameLoop) {
             recentQuestions = [];
